@@ -1,0 +1,156 @@
+version: "3.8"
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks: [mac_net]
+
+  postgres:
+    image: postgres:14-alpine
+    environment:
+      POSTGRES_USER: mac_user
+      POSTGRES_PASSWORD: mac_password
+      POSTGRES_DB: security_events
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./configs/init_db.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mac_user -d security_events"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks: [mac_net]
+
+  dispatcher:
+    build: .
+    command: python -m mac dispatcher
+    env_file: .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+    networks: [mac_net]
+    restart: unless-stopped
+
+  # Collector × N — one service per mode (scale with --scale)
+  collector-log:
+    build: .
+    command: python -m mac collector --mode log
+    environment:
+      COLLECTOR_MODE: log
+    env_file: .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+      - ./data/logs:/app/data/logs
+    networks: [mac_net]
+    restart: unless-stopped
+
+  collector-ti:
+    build: .
+    command: python -m mac collector --mode ti
+    environment:
+      COLLECTOR_MODE: ti
+    env_file: .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+    networks: [mac_net]
+    restart: unless-stopped
+
+  collector-file:
+    build: .
+    command: python -m mac collector --mode file
+    environment:
+      COLLECTOR_MODE: file
+    env_file: .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+      - ./data/csv:/app/data/csv
+      - ./data/archive:/app/data/archive
+      - ./data/errors:/app/data/errors
+    networks: [mac_net]
+    restart: unless-stopped
+
+  collector-netflow:
+    build: .
+    command: python -m mac collector --mode netflow
+    environment:
+      COLLECTOR_MODE: netflow
+    env_file: .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "2055:2055/udp"
+    volumes:
+      - ./:/app
+    networks: [mac_net]
+    restart: unless-stopped
+
+  normalizer:
+    build: .
+    command: python -m mac normalizer
+    env_file: .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+    networks: [mac_net]
+    restart: unless-stopped
+
+  enricher:
+    build: .
+    command: python -m mac enricher
+    env_file: .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+      - ./data/geoip:/app/data/geoip
+    networks: [mac_net]
+    restart: unless-stopped
+
+  persistence:
+    build: .
+    command: python -m mac persistence
+    env_file: .env
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+    networks: [mac_net]
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  postgres_data:
+
+networks:
+  mac_net:
+    driver: bridge
