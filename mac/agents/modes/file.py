@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import csv
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -13,6 +14,7 @@ from watchdog.observers import Observer
 from mac.config import get_settings
 from mac.logging_setup import setup_logger
 from mac.models import RawEvent, SourceType
+from mac.parsers import chunk_csv_rows
 from mac.queue import RedisQueue
 
 logger = setup_logger("collector.file")
@@ -40,20 +42,32 @@ class _CSVHandler(FileSystemEventHandler):
     async def _process(self, path: Path) -> None:
         try:
             await asyncio.sleep(1)
-            content = path.read_text(encoding="utf-8", errors="replace")
-            if not content.strip():
+            chunk_count = 0
+            row_count = 0
+            with path.open("r", encoding="utf-8", errors="replace", newline="") as handle:
+                reader = csv.reader(handle)
+                for index, chunk in enumerate(
+                    chunk_csv_rows(reader, settings.csv_chunk_rows)
+                ):
+                    chunk_count += 1
+                    row_count += len(chunk["rows"])
+                    event = RawEvent(
+                        source_type=SourceType.CSV,
+                        raw_payload={
+                            "filename": path.name,
+                            "chunk": index,
+                            "header": chunk["header"],
+                            "rows": chunk["rows"],
+                        },
+                        collected_at=datetime.utcnow(),
+                        source_id=str(path),
+                    )
+                    await self.queue.push_raw(event)
+            if chunk_count == 0:
                 path.unlink(missing_ok=True)
                 return
-
-            event = RawEvent(
-                source_type=SourceType.CSV,
-                raw_payload={"filename": path.name, "content": content},
-                collected_at=datetime.utcnow(),
-                source_id=str(path),
-            )
-            await self.queue.push_raw(event)
             shutil.move(str(path), str(self.archive / path.name))
-            logger.info("Archived: %s", path.name)
+            logger.info("Archived: %s (%d rows, %d chunks)", path.name, row_count, chunk_count)
         except Exception as exc:
             logger.error("CSV process error: %s", exc)
             try:

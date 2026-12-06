@@ -1,0 +1,15 @@
+.venv
+venv
+__pycache__
+.pytest_cache
+.git
+.env
+*.mmdb
+data/buffer
+data/logs
+data/csv
+data/archive
+data/errors
+data/cache
+agent-transcripts
+terminals

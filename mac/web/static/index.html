@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MAC — события</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #fff;
+      --ink: #1c2430;
+      --muted: #5c6b7a;
+      --line: #d8e0e8;
+      --ok: #0f7b4c;
+      --bad: #b42318;
+      --accent: #0b5cab;
+      --row: #f7fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 15px/1.45 "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 24px;
+      background: #12324d;
+      color: #fff;
+    }
+    header h1 { margin: 0; font-size: 20px; font-weight: 650; }
+    header p { margin: 4px 0 0; color: #c5d4e2; font-size: 13px; }
+    button, select, input {
+      font: inherit;
+      color: var(--ink);
+    }
+    button {
+      background: #fff;
+      border: 1px solid #c9d5e2;
+      border-radius: 6px;
+      padding: 7px 12px;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    main { padding: 20px 24px 40px; max-width: 1280px; margin: 0 auto; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .card span { display: block; color: var(--muted); font-size: 12px; }
+    .card strong { font-size: 22px; }
+    .ok { color: var(--ok); }
+    .bad { color: var(--bad); }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 18px 0 10px;
+      align-items: center;
+    }
+    input[type="search"], select {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 7px 10px;
+      background: #fff;
+      min-width: 180px;
+    }
+    .banner {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: #fdecea;
+      color: var(--bad);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th { background: #eef3f8; font-size: 12px; color: var(--muted); font-weight: 650; }
+    tr { cursor: pointer; }
+    tr:hover td { background: var(--row); }
+    td.uri { max-width: 280px; word-break: break-all; }
+    .pager { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: var(--muted); }
+    #detail {
+      display: none;
+      margin-top: 16px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+    }
+    #detail pre {
+      margin: 8px 0 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font: 12px/1.4 Consolas, monospace;
+      background: #f7fafc;
+      padding: 10px;
+      border-radius: 6px;
+    }
+    .sources { margin-top: 8px; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Сбор событий безопасности</h1>
+      <p>Очереди Redis и таблица iasb_events. Обновление само, раз в 5 секунд.</p>
+    </div>
+    <button id="refresh" class="primary" type="button">Обновить</button>
+  </header>
+  <main>
+    <div id="banner" class="banner"></div>
+    <section class="cards" id="cards"></section>
+    <p class="sources" id="sources"></p>
+    <form class="toolbar" id="filters">
+      <input id="q" type="search" placeholder="IP, URI, метод, User-Agent" aria-label="Поиск">
+      <select id="source" aria-label="Источник">
+        <option value="">Все источники</option>
+      </select>
+      <button type="submit">Найти</button>
+    </form>
+    <table>
+      <thead>
+        <tr>
+          <th>Время</th>
+          <th>Источник</th>
+          <th>IP</th>
+          <th>Метод</th>
+          <th>URI</th>
+          <th>Статус</th>
+          <th>Репутация</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="pager">
+      <button id="prev" type="button">Назад</button>
+      <span id="page"></span>
+      <button id="next" type="button">Дальше</button>
+    </div>
+    <section id="detail">
+      <strong id="detail-title">Событие</strong>
+      <pre id="detail-body"></pre>
+    </section>
+  </main>
+  <script>
+    const state = { offset: 0, limit: 50, total: 0, rows: [] };
+
+    function esc(value) {
+      return String(value).replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    function text(value) {
+      return value == null || value === "" ? "—" : String(value);
+    }
+
+    function reputation(value) {
+      if (!value || typeof value !== "object") return "—";
+      if (value.is_malicious) return "вредоносный " + (value.threat_score ?? "");
+      const score = value.threat_score;
+      return score ? "балл " + score : "чисто";
+    }
+
+    function showError(message) {
+      const banner = document.getElementById("banner");
+      banner.style.display = message ? "block" : "none";
+      banner.textContent = message || "";
+    }
+
+    async function loadOverview() {
+      const response = await fetch("/api/overview");
+      const data = await response.json();
+      const cards = [
+        ["События в базе", data.total],
+        ["PostgreSQL", data.postgres_ok ? "доступна" : "нет связи"],
+        ["Redis", data.redis_ok ? "доступен" : "нет связи"],
+        ["Последнее событие", data.latest ? data.latest.replace("T", " ").slice(0, 19) : "—"]
+      ];
+      for (const [name, length] of Object.entries(data.queues || {})) {
+        cards.push([name, length]);
+      }
+      document.getElementById("cards").innerHTML = cards.map(([label, value]) => {
+        const bad = value === "нет связи";
+        return `<article class="card"><span>${label}</span><strong class="${bad ? "bad" : ""}">${value}</strong></article>`;
+      }).join("");
+      const sources = data.sources || [];
+      document.getElementById("sources").textContent = sources.length
+        ? "По источникам: " + sources.map((item) => `${item.source_type} — ${item.count}`).join(", ")
+        : "В базе пока нет событий.";
+      const select = document.getElementById("source");
+      const current = select.value;
+      const options = ['<option value="">Все источники</option>'].concat(
+        sources.map((item) => `<option value="${esc(item.source_type)}">${esc(item.source_type)}</option>`)
+      );
+      select.innerHTML = options.join("");
+      select.value = current;
+      if (!data.postgres_ok) showError(data.postgres_error || "База недоступна");
+      else if (!data.redis_ok) showError(data.redis_error || "Redis недоступен");
+      else showError("");
+    }
+
+    async function loadEvents() {
+      const params = new URLSearchParams({
+        q: document.getElementById("q").value,
+        source: document.getElementById("source").value,
+        limit: String(state.limit),
+        offset: String(state.offset)
+      });
+      const response = await fetch("/api/events?" + params);
+      const data = await response.json();
+      if (!response.ok) {
+        showError(data.error || "Не удалось прочитать события");
+        return;
+      }
+      state.total = data.total;
+      state.rows = data.rows;
+      document.getElementById("rows").innerHTML = data.rows.map((row, index) => `
+        <tr data-index="${index}">
+          <td>${esc(text(row.timestamp).replace("T", " ").slice(0, 19))}</td>
+          <td>${esc(text(row.source_type))}</td>
+          <td>${esc(text(row.src_ip))}</td>
+          <td>${esc(text(row.method))}</td>
+          <td class="uri">${esc(text(row.uri))}</td>
+          <td>${esc(text(row.status_code))}</td>
+          <td>${reputation(row.reputation)}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="7">Ничего не найдено</td></tr>`;
+      const from = state.total ? state.offset + 1 : 0;
+      const to = Math.min(state.offset + state.limit, state.total);
+      document.getElementById("page").textContent = `${from}–${to} из ${state.total}`;
+      document.getElementById("prev").disabled = state.offset === 0;
+      document.getElementById("next").disabled = state.offset + state.limit >= state.total;
+    }
+
+    function showDetail(index) {
+      const row = state.rows[index];
+      if (!row) return;
+      document.getElementById("detail").style.display = "block";
+      document.getElementById("detail-title").textContent =
+        `Событие ${row.id} · ${text(row.src_ip)} · ${text(row.uri)}`;
+      document.getElementById("detail-body").textContent = JSON.stringify(row, null, 2);
+    }
+
+    async function refresh() {
+      await loadOverview();
+      await loadEvents();
+    }
+
+    document.getElementById("refresh").addEventListener("click", refresh);
+    document.getElementById("filters").addEventListener("submit", (event) => {
+      event.preventDefault();
+      state.offset = 0;
+      loadEvents();
+    });
+    document.getElementById("rows").addEventListener("click", (event) => {
+      const row = event.target.closest("tr");
+      if (row && row.dataset.index) showDetail(Number(row.dataset.index));
+    });
+    document.getElementById("prev").addEventListener("click", () => {
+      state.offset = Math.max(0, state.offset - state.limit);
+      loadEvents();
+    });
+    document.getElementById("next").addEventListener("click", () => {
+      if (state.offset + state.limit < state.total) {
+        state.offset += state.limit;
+        loadEvents();
+      }
+    });
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>

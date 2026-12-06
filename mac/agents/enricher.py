@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -42,7 +43,6 @@ class EnricherAgent(BaseAgent):
     def __init__(self) -> None:
         super().__init__()
         self.geo_reader = None
-        self.ti_cache: dict[str, ReputationInfo] = {}
 
         if GEOIP_AVAILABLE and Path(settings.geoip_db_path).exists():
             try:
@@ -71,7 +71,7 @@ class EnricherAgent(BaseAgent):
             enriched = EnrichedEvent(
                 **norm.model_dump(),
                 geo=self._geo(norm.src_ip),
-                reputation=self._reputation(norm.src_ip),
+                reputation=await self._reputation(norm.src_ip),
                 uri_meta=self._uri(norm.uri),
                 user_agent_info=self._ua(norm.user_agent),
                 enriched_at=datetime.utcnow(),
@@ -98,10 +98,22 @@ class EnricherAgent(BaseAgent):
         except Exception:
             return None
 
-    def _reputation(self, ip: Optional[str]) -> ReputationInfo:
+    async def _reputation(self, ip: Optional[str]) -> ReputationInfo:
+        """Read the collector's Redis hash (TI_CACHE_KEY). Missing keys are unknown, not malicious."""
         if not ip:
             return ReputationInfo()
-        return self.ti_cache.get(ip, ReputationInfo())
+        try:
+            raw = await self.queue.hget(settings.ti_cache_key, ip)
+        except Exception as exc:
+            self.logger.warning("Reputation cache read failed: %s", exc)
+            return ReputationInfo()
+        if not raw:
+            return ReputationInfo()
+        try:
+            return ReputationInfo(**json.loads(raw))
+        except Exception as exc:
+            self.logger.warning("Reputation cache payload invalid for %s: %s", ip, exc)
+            return ReputationInfo()
 
     def _ua(self, ua_str: Optional[str]) -> Optional[UserAgentInfo]:
         if not ua_str:

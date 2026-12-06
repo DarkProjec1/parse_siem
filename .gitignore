@@ -1,0 +1,10 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+data/buffer/
+data/cache/
+data/archive/
+data/errors/
+*.mmdb

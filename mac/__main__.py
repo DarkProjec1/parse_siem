@@ -6,6 +6,7 @@ CLI entrypoint:
   python -m mac enricher
   python -m mac persistence
   python -m mac dispatcher
+  python -m mac dashboard
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("normalizer", help="Normalizer agent")
     sub.add_parser("enricher", help="Enricher agent")
     sub.add_parser("persistence", help="Persistence agent")
+    sub.add_parser("dashboard", help="Browser view of queues and iasb_events")
 
     return parser
 
@@ -71,6 +73,11 @@ async def _run(agent_name: str, mode: str | None = None) -> None:
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
+    if args.agent == "dashboard":
+        from mac.web.app import main as dashboard_main
+
+        dashboard_main()
+        return
     mode = getattr(args, "mode", None)
     asyncio.run(_run(args.agent, mode=mode))
 

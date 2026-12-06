@@ -1,4 +1,9 @@
-"""Dispatcher / orchestrator agent — monitors queues and health."""
+"""Dispatcher / orchestrator agent — monitors queues and health.
+
+A queue above the threshold is an explicit scale signal in the log
+(«scale workers»). This process does not start or scale containers.
+The operator adds workers with ``docker compose up --scale ...``.
+"""
 
 from __future__ import annotations
 

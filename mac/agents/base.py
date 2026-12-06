@@ -9,6 +9,7 @@ from typing import Optional
 
 from mac.logging_setup import setup_logger
 from mac.queue import RedisQueue
+from mac.queue.redis_queue import RedisUnavailable
 
 
 class BaseAgent(abc.ABC):
@@ -34,8 +35,15 @@ class BaseAgent(abc.ABC):
 
     async def start(self) -> None:
         self.logger.info("%s starting", self.name)
-        await self.queue.connect()
+        self.queue.bind_stop(self._stop)
         try:
+            try:
+                await self.queue.connect()
+            except RedisUnavailable:
+                self.logger.info("%s stopped before Redis became available", self.name)
+                return
+            if self.should_stop:
+                return
             await self.run()
         finally:
             await self.queue.close()
