@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlparse
 
 from mac.agents.base import BaseAgent
 from mac.config import get_settings
+from mac.datasets import apply_dataset_label
 from mac.models import (
     EnrichedEvent,
     ErrorEvent,
@@ -68,10 +69,14 @@ class EnricherAgent(BaseAgent):
     async def _process(self, data: dict) -> None:
         try:
             norm = NormalizedEvent(**data)
+            reputation = apply_dataset_label(
+                await self._reputation(norm.src_ip),
+                norm.extra,
+            )
             enriched = EnrichedEvent(
                 **norm.model_dump(),
                 geo=self._geo(norm.src_ip),
-                reputation=await self._reputation(norm.src_ip),
+                reputation=reputation,
                 uri_meta=self._uri(norm.uri),
                 user_agent_info=self._ua(norm.user_agent),
                 enriched_at=datetime.utcnow(),

@@ -15,6 +15,7 @@ class SourceType(str, Enum):
     CSV = "csv"
     NETFLOW = "netflow"
     WAF = "waf_log"
+    DATASET = "dataset"
 
 
 class RawEvent(BaseModel):

@@ -27,7 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_col = sub.add_parser("collector", help="Collector agent (N instances)")
     p_col.add_argument(
         "--mode",
-        choices=["log", "ti", "file", "netflow"],
+        choices=["log", "ti", "file", "netflow", "dataset"],
         default=None,
         help="Collection mode (or COLLECTOR_MODE env)",
     )

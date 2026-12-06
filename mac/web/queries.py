@@ -23,10 +23,11 @@ def event_filters(
             "COALESCE(uri, '') ILIKE %s OR "
             "COALESCE(method, '') ILIKE %s OR "
             "COALESCE(user_agent, '') ILIKE %s OR "
-            "COALESCE(source_type, '') ILIKE %s"
+            "COALESCE(source_type, '') ILIKE %s OR "
+            "COALESCE(extra::text, '') ILIKE %s"
             ")"
         )
-        params.extend([like, like, like, like, like, like])
+        params.extend([like, like, like, like, like, like, like])
     src = (source or "").strip()
     if src:
         clauses.append("source_type = %s")

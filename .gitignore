@@ -7,4 +7,5 @@ data/buffer/
 data/cache/
 data/archive/
 data/errors/
+data/datasets/
 *.mmdb

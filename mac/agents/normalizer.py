@@ -8,6 +8,7 @@ from typing import Optional
 
 from mac.agents.base import BaseAgent
 from mac.config import get_settings
+from mac.datasets import normalize_dataset_chunk
 from mac.models import ErrorEvent, NormalizedEvent, RawEvent, SourceType
 from mac.parsers import parse_access_log, parse_csv_payload
 
@@ -86,6 +87,9 @@ class NormalizerAgent(BaseAgent):
                             payload=event.raw_payload,
                         )
                     )
+            elif source == SourceType.DATASET and isinstance(event.raw_payload, dict):
+                for item in normalize_dataset_chunk(event.raw_payload):
+                    await self.queue.push_normalized(item)
             else:
                 self.logger.warning("Unknown source: %s", source)
                 await self.queue.push_error(

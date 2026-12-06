@@ -105,6 +105,22 @@ services:
     networks: [mac_net]
     restart: unless-stopped
 
+  collector-dataset:
+    build: .
+    command: python -m mac collector --mode dataset
+    environment:
+      <<: *container-hosts
+      COLLECTOR_MODE: dataset
+    env_file: .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+      - ./data/datasets:/app/data/datasets
+    networks: [mac_net]
+    restart: unless-stopped
+
   collector-netflow:
     build: .
     command: python -m mac collector --mode netflow

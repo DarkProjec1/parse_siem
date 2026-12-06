@@ -99,7 +99,10 @@ SELECT
     extra,
     raw_line,
     enriched_at,
-    created_at
+    created_at,
+    extra->>'dataset' AS dataset,
+    extra->>'attack_label' AS attack_label,
+    extra->>'attack_name' AS attack_name
 FROM raw_logs
 OFFSET 0;
 

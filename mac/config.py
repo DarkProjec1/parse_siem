@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     archive_dir: str = Field(default="./data/archive", alias="ARCHIVE_DIR")
     errors_dir: str = Field(default="./data/errors", alias="ERRORS_DIR")
     buffer_dir: str = Field(default="./data/buffer", alias="BUFFER_DIR")
+    datasets_dir: str = Field(default="./data/datasets", alias="DATASETS_DIR")
+    dataset_max_rows: int = Field(default=8000, alias="DATASET_MAX_ROWS")
     geoip_db_path: str = Field(
         default="./data/geoip/GeoLite2-City.mmdb", alias="GEOIP_DB_PATH"
     )

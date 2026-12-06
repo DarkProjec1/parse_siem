@@ -147,6 +147,7 @@
           <th>Метод</th>
           <th>URI</th>
           <th>Статус</th>
+          <th>Угроза</th>
           <th>Репутация</th>
         </tr>
       </thead>
@@ -173,6 +174,13 @@
 
     function text(value) {
       return value == null || value === "" ? "—" : String(value);
+    }
+
+    function threat(row) {
+      const extra = row.extra || {};
+      const name = extra.attack_name || extra.attack_label;
+      if (!name) return "—";
+      return extra.dataset ? extra.dataset + ": " + name : name;
     }
 
     function reputation(value) {
@@ -243,9 +251,10 @@
           <td>${esc(text(row.method))}</td>
           <td class="uri">${esc(text(row.uri))}</td>
           <td>${esc(text(row.status_code))}</td>
-          <td>${reputation(row.reputation)}</td>
+          <td>${esc(threat(row))}</td>
+          <td>${esc(reputation(row.reputation))}</td>
         </tr>
-      `).join("") || `<tr><td colspan="7">Ничего не найдено</td></tr>`;
+      `).join("") || `<tr><td colspan="8">Ничего не найдено</td></tr>`;
       const from = state.total ? state.offset + 1 : 0;
       const to = Math.min(state.offset + state.limit, state.total);
       document.getElementById("page").textContent = `${from}–${to} из ${state.total}`;

@@ -1,3 +1,4 @@
+from mac.agents.modes.dataset import DatasetMode
 from mac.agents.modes.file import FileMode
 from mac.agents.modes.log import LogMode
 from mac.agents.modes.netflow import NetFlowMode
@@ -8,6 +9,14 @@ MODES = {
     "ti": ThreatIntelMode,
     "file": FileMode,
     "netflow": NetFlowMode,
+    "dataset": DatasetMode,
 }
 
-__all__ = ["MODES", "LogMode", "ThreatIntelMode", "FileMode", "NetFlowMode"]
+__all__ = [
+    "MODES",
+    "LogMode",
+    "ThreatIntelMode",
+    "FileMode",
+    "NetFlowMode",
+    "DatasetMode",
+]
